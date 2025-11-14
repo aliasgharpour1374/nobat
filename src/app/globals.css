@@ -31,6 +31,9 @@ html.dark {
   --color-ring: hsl(245 85% 61%);
 }
 
+:root {
+  --shadow-lg: 0 10px 20px rgba(0, 0, 0, 0.06), 0 6px 6px rgba(0, 0, 0, 0.08);
+}
 /* -------- Base -------- */
 @layer base {
   html,
@@ -82,4 +85,15 @@ html.dark {
   textarea {
     @apply focus:ring-2 focus:ring-[var(--color-ring)] focus:border-transparent;
   }
+}
+
+/* رنگ و ضخامت نوار بالا */
+#nprogress .bar {
+  background: var(--color-primary);
+  height: 3px;
+}
+
+/* سایه محو زیر نوار */
+#nprogress .peg {
+  box-shadow: 0 0 10px var(--color-primary), 0 0 5px var(--color-primary);
 }

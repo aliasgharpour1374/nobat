@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 // ---------------- Types ----------------
 type ProviderMine = {
@@ -310,13 +311,23 @@ export default function DashboardSchedulesPage() {
   const [offlineScheduleId, setOfflineScheduleId] = useState<number | null>(
     null
   );
+
+  // روش A: clientId مستقیم
+  const [offlineClientId, setOfflineClientId] = useState<string>("");
+
+  // روش B: اگر clientId ندادی، با نام/شماره بساز یا پیدا کن
   const [offlineName, setOfflineName] = useState("");
   const [offlinePhone, setOfflinePhone] = useState("");
 
+  // قیمت اختیاری (snapshot)
+  const [offlinePrice, setOfflinePrice] = useState<string>("");
+
   const openOffline = (sid: number) => {
     setOfflineScheduleId(sid);
+    setOfflineClientId("");
     setOfflineName("");
     setOfflinePhone("");
+    setOfflinePrice("");
     setOfflineOpen(true);
   };
   const closeOffline = () => setOfflineOpen(false);
@@ -324,13 +335,31 @@ export default function DashboardSchedulesPage() {
   const offlineBook = useMutation({
     mutationFn: async () => {
       if (!offlineScheduleId) throw new Error("scheduleId نامشخص است");
-      return (
-        await api.post("/appointments/offline", {
-          scheduleId: offlineScheduleId,
-          name: offlineName || undefined,
-          phone: offlinePhone || undefined,
-        })
-      ).data;
+
+      const payload: Record<string, any> = {
+        scheduleId: offlineScheduleId,
+      };
+
+      // اولویت با clientId
+      const cid = Number(offlineClientId);
+      if (!isNaN(cid) && cid > 0) {
+        payload.clientId = cid;
+      } else {
+        if (offlineName) payload.clientName = offlineName;
+        if (offlinePhone) payload.clientPhone = offlinePhone;
+      }
+
+      if (offlinePrice.trim() !== "") {
+        const p = Number(offlinePrice);
+        if (!isNaN(p) && p >= 0) payload.price = p;
+      }
+
+      // الزام: یا clientId یا (clientName+clientPhone) باید باشد
+      if (!payload.clientId && !(payload.clientName && payload.clientPhone)) {
+        throw new Error("clientId یا نام+موبایل را وارد کنید");
+      }
+
+      return (await api.post("/appointments/offline", payload)).data;
     },
     onSuccess: () => {
       toast.success("نوبت آفلاین ثبت شد");
@@ -371,382 +400,422 @@ export default function DashboardSchedulesPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-      {/* فیلتر / اطلاعات */}
-      <div className="card p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold">مدیریت اسلات‌های ارائه‌دهنده</h2>
-          <div className="badge">Provider ID: {providerId}</div>
+    <>
+      <Breadcrumbs
+        items={[
+          { href: "/", label: "خانه" },
+          { href: "/dashboard", label: "داشبورد" },
+          { label: "زمان‌بندی" },
+        ]}
+      />
+
+      <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+        {/* فیلتر / اطلاعات */}
+        <div className="card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold">مدیریت اسلات‌های ارائه‌دهنده</h2>
+            <div className="badge">Provider ID: {providerId}</div>
+          </div>
+
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div className="flex items-center gap-2">
+              <input
+                id="onlyfree"
+                type="checkbox"
+                className="scale-115 accent-[var(--color-primary)]"
+                checked={onlyFree}
+                onChange={(e) => {
+                  setOnlyFree(e.target.checked);
+                  setPage(1);
+                }}
+              />
+              <label htmlFor="onlyfree" className="text-sm">
+                نمایش فقط زمان‌های آزاد
+              </label>
+            </div>
+
+            {fetchingList ? (
+              <div className="muted text-sm">در حال به‌روزرسانی...</div>
+            ) : null}
+          </div>
         </div>
 
-        <div className="grid sm:grid-cols-3 gap-3">
-          <div className="flex items-center gap-2">
-            <input
-              id="onlyfree"
-              type="checkbox"
-              className="scale-115 accent-[var(--color-primary)]"
-              checked={onlyFree}
-              onChange={(e) => {
-                setOnlyFree(e.target.checked);
-                setPage(1);
-              }}
-            />
-            <label htmlFor="onlyfree" className="text-sm">
-              نمایش فقط زمان‌های آزاد
+        {/* ساخت تکی */}
+        <div className="card p-4 space-y-3">
+          <h3 className="text-lg font-semibold">ایجاد اسلات جدید</h3>
+          <div className="grid sm:grid-cols-4 gap-3">
+            <div>
+              <label className="text-sm">شروع (datetime-local)</label>
+              <input
+                className="input mt-1"
+                type="datetime-local"
+                value={st}
+                onChange={(e) => setST(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm">پایان (datetime-local)</label>
+              <input
+                className="input mt-1"
+                type="datetime-local"
+                value={et}
+                onChange={(e) => setET(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm">مدت هر اسلات (دقیقه)</label>
+              <input
+                className="input mt-1"
+                type="number"
+                min={5}
+                max={240}
+                value={dur}
+                onChange={(e) => setDur(Number(e.target.value))}
+              />
+            </div>
+            <div>
+              <label className="text-sm">یادداشت (اختیاری)</label>
+              <input
+                className="input mt-1"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="مثلاً حضوری/آنلاین..."
+              />
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <label className="text-sm flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={makeBlocked}
+                onChange={(e) => setMakeBlocked(e.target.checked)}
+              />
+              بلافاصله مسدود شود
+            </label>
+
+            <button
+              className="btn btn-primary"
+              disabled={createSingle.isPending}
+              onClick={() => createSingle.mutate()}
+            >
+              {createSingle.isPending ? "در حال ایجاد…" : "ایجاد"}
+            </button>
+          </div>
+        </div>
+
+        {/* ساخت دسته‌ای (Bulk) */}
+        <div className="card p-4 space-y-3">
+          <h3 className="text-lg font-semibold">ساخت دسته‌ای اسلات‌ها</h3>
+          <div className="grid sm:grid-cols-4 gap-3">
+            <div>
+              <label className="text-sm">از تاریخ (YYYY-MM-DD)</label>
+              <input
+                className="input mt-1"
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm">تا تاریخ (YYYY-MM-DD)</label>
+              <input
+                className="input mt-1"
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm">شروع روز (HH:mm)</label>
+              <input
+                className="input mt-1"
+                type="time"
+                value={dailyStart}
+                onChange={(e) => setDailyStart(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-sm">پایان روز (HH:mm)</label>
+              <input
+                className="input mt-1"
+                type="time"
+                value={dailyEnd}
+                onChange={(e) => setDailyEnd(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="text-sm mb-1">روزهای هفته (0=یکشنبه .. 6=شنبه)</div>
+            <div className="flex flex-wrap gap-2">
+              {([0, 1, 2, 3, 4, 5, 6] as number[]).map((d) => (
+                <label
+                  key={d}
+                  className={`px-3 py-1 rounded-xl border cursor-pointer ${
+                    daysOfWeek.includes(d)
+                      ? "bg-[var(--color-surface-soft)] border-[var(--color-border)]"
+                      : "border-[var(--color-border)]"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="me-1 align-middle"
+                    checked={daysOfWeek.includes(d)}
+                    onChange={() => toggleDow(d)}
+                  />
+                  {d} — {dayNames[d]}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-sm">مدت هر اسلات (دقیقه)</label>
+              <input
+                className="input mt-1"
+                type="number"
+                min={5}
+                max={240}
+                value={bulkDur}
+                onChange={(e) => setBulkDur(Number(e.target.value))}
+              />
+            </div>
+            <div>
+              <label className="text-sm">یادداشت (اختیاری)</label>
+              <input
+                className="input mt-1"
+                value={bulkNote}
+                onChange={(e) => setBulkNote(e.target.value)}
+                placeholder="مثلاً شیفت صبح"
+              />
+            </div>
+            <label className="text-sm flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={bulkBlocked}
+                onChange={(e) => setBulkBlocked(e.target.checked)}
+              />
+              ساخت به‌صورت مسدود
             </label>
           </div>
 
-          {fetchingList ? (
-            <div className="muted text-sm">در حال به‌روزرسانی...</div>
-          ) : null}
-        </div>
-      </div>
-
-      {/* ساخت تکی */}
-      <div className="card p-4 space-y-3">
-        <h3 className="text-lg font-semibold">ایجاد اسلات جدید</h3>
-        <div className="grid sm:grid-cols-4 gap-3">
-          <div>
-            <label className="text-sm">شروع (datetime-local)</label>
-            <input
-              className="input mt-1"
-              type="datetime-local"
-              value={st}
-              onChange={(e) => setST(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-sm">پایان (datetime-local)</label>
-            <input
-              className="input mt-1"
-              type="datetime-local"
-              value={et}
-              onChange={(e) => setET(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-sm">مدت هر اسلات (دقیقه)</label>
-            <input
-              className="input mt-1"
-              type="number"
-              min={5}
-              max={240}
-              value={dur}
-              onChange={(e) => setDur(Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <label className="text-sm">یادداشت (اختیاری)</label>
-            <input
-              className="input mt-1"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="مثلاً حضوری/آنلاین..."
-            />
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <label className="text-sm flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={makeBlocked}
-              onChange={(e) => setMakeBlocked(e.target.checked)}
-            />
-            بلافاصله مسدود شود
-          </label>
-
-          <button
-            className="btn btn-primary"
-            disabled={createSingle.isPending}
-            onClick={() => createSingle.mutate()}
-          >
-            {createSingle.isPending ? "در حال ایجاد…" : "ایجاد"}
-          </button>
-        </div>
-      </div>
-
-      {/* ساخت دسته‌ای (Bulk) */}
-      <div className="card p-4 space-y-3">
-        <h3 className="text-lg font-semibold">ساخت دسته‌ای اسلات‌ها</h3>
-        <div className="grid sm:grid-cols-4 gap-3">
-          <div>
-            <label className="text-sm">از تاریخ (YYYY-MM-DD)</label>
-            <input
-              className="input mt-1"
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-sm">تا تاریخ (YYYY-MM-DD)</label>
-            <input
-              className="input mt-1"
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-sm">شروع روز (HH:mm)</label>
-            <input
-              className="input mt-1"
-              type="time"
-              value={dailyStart}
-              onChange={(e) => setDailyStart(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="text-sm">پایان روز (HH:mm)</label>
-            <input
-              className="input mt-1"
-              type="time"
-              value={dailyEnd}
-              onChange={(e) => setDailyEnd(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div>
-          <div className="text-sm mb-1">روزهای هفته (0=یکشنبه .. 6=شنبه)</div>
-          <div className="flex flex-wrap gap-2">
-            {([0, 1, 2, 3, 4, 5, 6] as number[]).map((d) => (
-              <label
-                key={d}
-                className={`px-3 py-1 rounded-xl border cursor-pointer ${
-                  daysOfWeek.includes(d)
-                    ? "bg-[var(--color-surface-soft)] border-[var(--color-border)]"
-                    : "border-[var(--color-border)]"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  className="me-1 align-middle"
-                  checked={daysOfWeek.includes(d)}
-                  onChange={() => toggleDow(d)}
-                />
-                {d} — {dayNames[d]}
-              </label>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid sm:grid-cols-3 gap-3">
-          <div>
-            <label className="text-sm">مدت هر اسلات (دقیقه)</label>
-            <input
-              className="input mt-1"
-              type="number"
-              min={5}
-              max={240}
-              value={bulkDur}
-              onChange={(e) => setBulkDur(Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <label className="text-sm">یادداشت (اختیاری)</label>
-            <input
-              className="input mt-1"
-              value={bulkNote}
-              onChange={(e) => setBulkNote(e.target.value)}
-              placeholder="مثلاً شیفت صبح"
-            />
-          </div>
-          <label className="text-sm flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={bulkBlocked}
-              onChange={(e) => setBulkBlocked(e.target.checked)}
-            />
-            ساخت به‌صورت مسدود
-          </label>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            className="btn btn-primary"
-            disabled={bulkCreate.isPending}
-            onClick={() => bulkCreate.mutate()}
-          >
-            {bulkCreate.isPending ? "در حال ایجاد…" : "ایجاد دسته‌ای"}
-          </button>
-          <div className="muted text-xs">
-            نکته: در صورت وجود تداخل با اسلات‌های قبلی، آن‌ها نادیده گرفته
-            می‌شوند.
-          </div>
-        </div>
-      </div>
-
-      {/* لیست اسلات‌ها */}
-      <div className="card p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold">لیست اسلات‌ها</h3>
-          {fetchingList ? <div className="muted text-sm">…</div> : null}
-        </div>
-
-        {loadingList ? (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-20 rounded-xl bg-[var(--color-surface-soft)]"
-              />
-            ))}
-          </div>
-        ) : listError ? (
-          <div className="card p-6 text-center">خطا در دریافت لیست.</div>
-        ) : items.length === 0 ? (
-          <div className="muted">موردی یافت نشد.</div>
-        ) : (
-          <>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {items.map((s) => (
-                <div key={s.id} className="card p-3 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="badge"># {s.id}</span>
-                    <div className="flex items-center gap-2">
-                      {s.isBlocked ? (
-                        <span className="badge">مسدود</span>
-                      ) : (
-                        <span className="badge">آزاد</span>
-                      )}
-                      {s.slotDuration ? (
-                        <span className="badge">
-                          مدت: {s.slotDuration} دقیقه
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="text-sm">
-                    <div>از: {fmtDT(s.startTime)}</div>
-                    <div>تا: {fmtDT(s.endTime)}</div>
-                    {s.note ? (
-                      <div className="muted text-xs mt-1">
-                        یادداشت: {s.note}
-                      </div>
-                    ) : null}
-                    {s.isBlocked && s.blockedReason ? (
-                      <div className="muted text-xs mt-1">
-                        دلیل مسدود: {s.blockedReason}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center gap-2 pt-2">
-                    {/* دکمه‌های مدیریتی */}
-                    {!s.isBlocked ? (
-                      <>
-                        <button
-                          className="btn"
-                          onClick={() => block.mutate(s.id)}
-                          disabled={block.isPending}
-                          title="مسدودسازی (برای مرخصی/جلسه/عدم ارائه)"
-                        >
-                          مسدود
-                        </button>
-                        <button
-                          className="btn btn-primary"
-                          onClick={() => openOffline(s.id)}
-                          title="ثبت رزرو آفلاین (حضوری/تلفنی)"
-                        >
-                          رزرو آفلاین
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        className="btn"
-                        onClick={() => unblock.mutate(s.id)}
-                        disabled={unblock.isPending}
-                        title="رفع مسدودیت"
-                      >
-                        رفع مسدودیت
-                      </button>
-                    )}
-
-                    <button
-                      className="btn"
-                      onClick={() => del.mutate(s.id)}
-                      disabled={del.isPending}
-                      title="حذف (اگر رزرو فعال دارد، حذف ممکن نیست)"
-                    >
-                      حذف
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center gap-2 justify-center mt-2">
-                <button
-                  className="btn"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  قبلی
-                </button>
-                <div className="badge">
-                  صفحه {page} از {totalPages}
-                </div>
-                <button
-                  className="btn"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  بعدی
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* Offline booking modal */}
-      <Modal
-        open={offlineOpen}
-        title="ثبت رزرو آفلاین"
-        onClose={() => (offlineBook.isPending ? null : closeOffline())}
-      >
-        <div className="space-y-2">
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-sm">نام (اختیاری)</label>
-              <input
-                className="input mt-1"
-                value={offlineName}
-                onChange={(e) => setOfflineName(e.target.value)}
-                placeholder="مثلاً: خانم احمدی"
-              />
-            </div>
-            <div>
-              <label className="text-sm">موبایل (اختیاری)</label>
-              <input
-                className="input mt-1"
-                value={offlinePhone}
-                onChange={(e) => setOfflinePhone(e.target.value)}
-                placeholder="مثلاً: 0912..."
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              className="btn"
-              onClick={closeOffline}
-              disabled={offlineBook.isPending}
-            >
-              انصراف
-            </button>
+          <div className="flex items-center gap-2">
             <button
               className="btn btn-primary"
-              onClick={() => offlineBook.mutate()}
-              disabled={offlineBook.isPending}
+              disabled={bulkCreate.isPending}
+              onClick={() => bulkCreate.mutate()}
             >
-              {offlineBook.isPending ? "در حال ثبت…" : "ثبت رزرو آفلاین"}
+              {bulkCreate.isPending ? "در حال ایجاد…" : "ایجاد دسته‌ای"}
             </button>
+            <div className="muted text-xs">
+              نکته: در صورت وجود تداخل با اسلات‌های قبلی، آن‌ها نادیده گرفته
+              می‌شوند.
+            </div>
           </div>
         </div>
-      </Modal>
-    </div>
+
+        {/* لیست اسلات‌ها */}
+        <div className="card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold">لیست اسلات‌ها</h3>
+            {fetchingList ? <div className="muted text-sm">…</div> : null}
+          </div>
+
+          {loadingList ? (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-20 rounded-xl bg-[var(--color-surface-soft)]"
+                />
+              ))}
+            </div>
+          ) : listError ? (
+            <div className="card p-6 text-center">خطا در دریافت لیست.</div>
+          ) : items.length === 0 ? (
+            <div className="muted">موردی یافت نشد.</div>
+          ) : (
+            <>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {items.map((s) => (
+                  <div key={s.id} className="card p-3 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="badge"># {s.id}</span>
+                      <div className="flex items-center gap-2">
+                        {s.isBlocked ? (
+                          <span className="badge">مسدود</span>
+                        ) : (
+                          <span className="badge">آزاد</span>
+                        )}
+                        {s.slotDuration ? (
+                          <span className="badge">
+                            مدت: {s.slotDuration} دقیقه
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="text-sm">
+                      <div>از: {fmtDT(s.startTime)}</div>
+                      <div>تا: {fmtDT(s.endTime)}</div>
+                      {s.note ? (
+                        <div className="muted text-xs mt-1">
+                          یادداشت: {s.note}
+                        </div>
+                      ) : null}
+                      {s.isBlocked && s.blockedReason ? (
+                        <div className="muted text-xs mt-1">
+                          دلیل مسدود: {s.blockedReason}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2 pt-2">
+                      {/* دکمه‌های مدیریتی */}
+                      {!s.isBlocked ? (
+                        <>
+                          <button
+                            className="btn"
+                            onClick={() => block.mutate(s.id)}
+                            disabled={block.isPending}
+                            title="مسدودسازی (برای مرخصی/جلسه/عدم ارائه)"
+                          >
+                            مسدود
+                          </button>
+                          <button
+                            className="btn btn-primary"
+                            onClick={() => openOffline(s.id)}
+                            title="ثبت رزرو آفلاین (حضوری/تلفنی)"
+                          >
+                            رزرو آفلاین
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          className="btn"
+                          onClick={() => unblock.mutate(s.id)}
+                          disabled={unblock.isPending}
+                          title="رفع مسدودیت"
+                        >
+                          رفع مسدودیت
+                        </button>
+                      )}
+
+                      <button
+                        className="btn"
+                        onClick={() => del.mutate(s.id)}
+                        disabled={del.isPending}
+                        title="حذف (اگر رزرو فعال دارد، حذف ممکن نیست)"
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center gap-2 justify-center mt-2">
+                  <button
+                    className="btn"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    قبلی
+                  </button>
+                  <div className="badge">
+                    صفحه {page} از {totalPages}
+                  </div>
+                  <button
+                    className="btn"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    بعدی
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Offline booking modal */}
+        <Modal
+          open={offlineOpen}
+          title="ثبت رزرو آفلاین"
+          onClose={() => (offlineBook.isPending ? null : closeOffline())}
+        >
+          <div className="space-y-2">
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div>
+                <label className="text-sm">clientId (اختیاری)</label>
+                <input
+                  className="input mt-1"
+                  type="number"
+                  min={1}
+                  value={offlineClientId}
+                  onChange={(e) => setOfflineClientId(e.target.value)}
+                  placeholder="اگر شناسه‌ی کاربر را داری وارد کن"
+                />
+              </div>
+              <div>
+                <label className="text-sm">نام (اختیاری)</label>
+                <input
+                  className="input mt-1"
+                  value={offlineName}
+                  onChange={(e) => setOfflineName(e.target.value)}
+                  placeholder="مثلاً: خانم احمدی"
+                />
+              </div>
+              <div>
+                <label className="text-sm">موبایل (اختیاری)</label>
+                <input
+                  className="input mt-1"
+                  value={offlinePhone}
+                  onChange={(e) => setOfflinePhone(e.target.value)}
+                  placeholder="مثلاً: 0912..."
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div>
+                <label className="text-sm">قیمت (اختیاری)</label>
+                <input
+                  className="input mt-1"
+                  type="number"
+                  min={0}
+                  value={offlinePrice}
+                  onChange={(e) => setOfflinePrice(e.target.value)}
+                  placeholder="اگر خالی باشد از قیمت ارائه‌دهنده استفاده می‌شود"
+                />
+              </div>
+            </div>
+
+            <div className="muted text-xs">
+              نکته: یا <b>clientId</b> را وارد کنید، یا هر دو فیلد <b>نام</b> و{" "}
+              <b>موبایل</b> را پر کنید تا کاربر ساخته/یافت شود.
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                className="btn"
+                onClick={closeOffline}
+                disabled={offlineBook.isPending}
+              >
+                انصراف
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => offlineBook.mutate()}
+                disabled={offlineBook.isPending}
+              >
+                {offlineBook.isPending ? "در حال ثبت…" : "ثبت رزرو آفلاین"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      </div>
+    </>
   );
 }

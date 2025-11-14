@@ -1,43 +1,48 @@
-import Link from "next/link";
-import React from "react";
+"use client";
 
-export default function Hero() {
+import React from "react";
+import dynamic from "next/dynamic";
+
+// Player لوتی را فقط در کلاینت لود کن
+const LottiePlayer = dynamic(
+  () => import("@lottiefiles/react-lottie-player").then((m) => m.Player),
+  { ssr: false }
+);
+
+export default function Hero({
+  title,
+  subtitle,
+  lottieSrc = "https://assets2.lottiefiles.com/packages/lf20_9wpyhdzo.json",
+}: {
+  title: string;
+  subtitle?: string;
+  lottieSrc?: string;
+}) {
   return (
-    <section className="relative overflow-hidden">
-      <div className="max-w-6xl mx-auto px-4 py-16 sm:py-20">
-        <div className="grid md:grid-cols-2 gap-8 items-center">
-          <div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold leading-[1.15]">
-              رزرو نوبت برای هر نوع خدمت، سریع و ساده
-            </h1>
-            <p className="mt-4 text-gray-600 text-lg">
-              پزشک، مربی ورزشی، آرایشگر، مشاور و… — همه در یکجا. زمان آزاد را
-              ببین و با چند کلیک رزرو کن.
-            </p>
-            <div className="mt-6 flex gap-3">
-              <Link
-                href="/providers"
-                className="px-5 py-3 rounded-2xl bg-black text-white"
-              >
-                یافتن ارائه‌دهنده
-              </Link>
-              <Link
-                href="/register"
-                className="px-5 py-3 rounded-2xl border hover:bg-gray-100"
-              >
-                ثبت‌نام
-              </Link>
-            </div>
-            <div className="mt-6 text-sm text-gray-500">
-              بدون نیاز به تماس تلفنی، با پشتیبانی کیف پول و بازگشت وجه.
-            </div>
+    <section className="card p-6">
+      <div className="grid md:grid-cols-2 gap-6 items-center">
+        {/* متن سمت راست (در RTL) */}
+        <div className="space-y-3">
+          <h1 className="text-2xl font-extrabold">{title}</h1>
+          {subtitle ? <p className="muted leading-7">{subtitle}</p> : null}
+
+          <div className="flex flex-wrap gap-2 pt-2">
+            {/* اگر بخواهی این دکمه‌ها را پراپ کنی، بعداً قابل تغییر است */}
+            <a href="/providers" className="btn btn-primary">
+              پیدا کردن ارائه‌دهنده
+            </a>
+            <a href="/auth/register" className="btn">
+              ثبت‌نام سریع
+            </a>
           </div>
-          <div className="hidden md:block">
-            <div className="aspect-[4/3] rounded-3xl bg-white shadow-xl border grid place-items-center">
-              <div className="text-gray-400">
-                اینجا می‌تونی بعداً اسکرین/تصویر قرار بدی
-              </div>
-            </div>
+        </div>
+
+        {/* انیمیشن (چپ) — فقط در کلاینت */}
+        <div className="flex justify-center">
+          {/* اگر لوتی در دسترس نباشد، هیچ مشکلی پیش نمی‌آید */}
+          <div className="w-[min(420px,86vw)] aspect-square">
+            {/* LottiePlayer فقط در مرورگر رندر می‌شود */}
+            <LottiePlayer autoplay loop src={lottieSrc} />
           </div>
         </div>
       </div>

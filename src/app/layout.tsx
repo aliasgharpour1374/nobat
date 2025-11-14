@@ -8,6 +8,7 @@ import AppToaster from "@/components/Toaster";
 import ReactQueryProvider from "@/components/ReactQueryProvider";
 import AuthProvider from "@/components/AuthProvider";
 import ThemeProvider from "@/components/ThemeProvider";
+import GlobalProgress from "@/components/GlobalProgress";
 
 export const metadata: Metadata = {
   title: "سامانه نوبت‌دهی آنلاین",
@@ -31,6 +32,7 @@ export default function RootLayout({
         <ReactQueryProvider>
           <AuthProvider>
             <ThemeProvider>
+              <GlobalProgress />
               <NavBar />
               <main className="min-h-[calc(100dvh-200px)]">{children}</main>
               <Footer />

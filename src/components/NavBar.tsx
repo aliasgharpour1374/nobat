@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useAuth } from "@/components/AuthProvider";
 import { useEffect, useRef, useState } from "react";
+import ProvinceCityFilter from "@/components/ProvinceCityFilter";
 
+// لینک اکتیو
 const NavLink = ({
   href,
   children,
@@ -31,14 +33,15 @@ const NavLink = ({
 
 export default function NavBar() {
   const { user, logout } = useAuth();
-  const [open, setOpen] = useState(false); // mobile drawer
-  const [dashOpen, setDashOpen] = useState(false); // dashboard dropdown (desktop)
+  const [open, setOpen] = useState(false); // منوی موبایل
+  const [dashOpen, setDashOpen] = useState(false); // دراپ‌دان داشبورد (دسکتاپ)
   const dropdownRef = useRef<HTMLDivElement | null>(null);
-
+  const router = useRouter();
+  // نقش ارائه‌دهنده/ادمین
   const isProvider =
     !!user && (user.role === "PROVIDER" || user.role === "ADMIN");
 
-  // بستن Dropdown با کلیک بیرون
+  // بستن منوی داشبورد با کلیک بیرون
   useEffect(() => {
     if (!dashOpen) return;
     const onDocMouseDown = (e: MouseEvent) => {
@@ -51,7 +54,7 @@ export default function NavBar() {
     return () => document.removeEventListener("mousedown", onDocMouseDown);
   }, [dashOpen]);
 
-  // بستن با Escape
+  // بستن منوها با Escape
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -76,50 +79,63 @@ export default function NavBar() {
           <nav className="hidden sm:flex items-center gap-1 ms-3 relative">
             <NavLink href="/">خانه</NavLink>
 
-            {/* Dashboard dropdown for provider/admin - کلیک‌محور */}
-            {isProvider && (
-              <div className="relative" ref={dropdownRef}>
-                <button
-                  type="button"
-                  className="px-3 py-2 rounded-xl hover:bg-[var(--color-surface-soft)]"
-                  onClick={() => setDashOpen((v) => !v)}
-                  aria-haspopup="menu"
-                  aria-expanded={dashOpen}
-                  aria-controls="dashboard-menu"
-                >
-                  داشبورد ▾
-                </button>
-
-                {dashOpen && (
-                  <div
-                    id="dashboard-menu"
-                    className="absolute top-full left-0 w-56 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg"
-                    role="menu"
-                    // با کلیک روی هر لینکی منو بسته شود (بدون نیاز به onClick روی Link)
-                    onClickCapture={() => setDashOpen(false)}
+            {/* --- ناوبری مخصوص ارائه‌دهنده --- */}
+            {isProvider ? (
+              <>
+                {/* داشبورد (دراپ‌دان) */}
+                <div className="relative" ref={dropdownRef}>
+                  <button
+                    type="button"
+                    className="px-3 py-2 rounded-xl hover:bg-[var(--color-surface-soft)]"
+                    onClick={() => setDashOpen((v) => !v)}
+                    aria-haspopup="menu"
+                    aria-expanded={dashOpen}
+                    aria-controls="dashboard-menu"
                   >
-                    <Link
-                      href="/dashboard"
-                      className="block px-3 py-2 rounded-xl hover:bg-[var(--color-surface-soft)]"
-                      role="menuitem"
-                    >
-                      مدیریت نوبت‌ها
-                    </Link>
-                    <Link
-                      href="/dashboard/schedules"
-                      className="block px-3 py-2 rounded-xl hover:bg-[var(--color-surface-soft)]"
-                      role="menuitem"
-                    >
-                      زمان‌بندی نوبت‌ها
-                    </Link>
-                  </div>
-                )}
-              </div>
-            )}
+                    داشبورد ▾
+                  </button>
 
-            <NavLink href="/providers">ارائه‌دهندگان</NavLink>
-            <NavLink href="/appointments">نوبت‌ها</NavLink>
-            <NavLink href="/wallet">کیف پول</NavLink>
+                  {dashOpen && (
+                    <div
+                      id="dashboard-menu"
+                      className="absolute top-full left-0 w-56 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg"
+                      role="menu"
+                      onClickCapture={() => setDashOpen(false)}
+                    >
+                      <Link
+                        href="/dashboard"
+                        className="block px-3 py-2 rounded-xl hover:bg-[var(--color-surface-soft)]"
+                        role="menuitem"
+                      >
+                        مدیریت نوبت‌ها
+                      </Link>
+                      <Link
+                        href="/dashboard/schedules"
+                        className="block px-3 py-2 rounded-xl hover:bg-[var(--color-surface-soft)]"
+                        role="menuitem"
+                      >
+                        زمان‌بندی نوبت‌ها
+                      </Link>
+                    </div>
+                  )}
+                </div>
+
+                {/* بدون تب ارائه‌دهندگان و بدون ProvinceCityFilter */}
+                <NavLink href="/wallet">کیف پول</NavLink>
+              </>
+            ) : (
+              <>
+                {/* --- ناوبری مخصوص کلاینت --- */}
+                <NavLink href="/providers">ارائه‌دهندگان</NavLink>
+                <NavLink href="/appointments">نوبت‌ها</NavLink>
+                <NavLink href="/wallet">کیف پول</NavLink>
+
+                {/* فیلتر شهر فقط برای کلاینت */}
+                <div className="ms-3">
+                  <ProvinceCityFilter compact />
+                </div>
+              </>
+            )}
           </nav>
         </div>
 
@@ -132,7 +148,18 @@ export default function NavBar() {
             {user ? (
               <>
                 <span className="badge">{user?.name ?? "کاربر"}</span>
-                <button className="btn" onClick={logout}>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    try {
+                      await logout();
+                      router.push("/auth/login");
+                      router.refresh();
+                    } catch (err) {
+                      console.error("Logout failed:", err);
+                    }
+                  }}
+                >
                   خروج
                 </button>
               </>
@@ -165,38 +192,69 @@ export default function NavBar() {
           <div className="max-w-6xl mx-auto px-4 py-3 flex flex-col gap-2">
             <NavLink href="/">خانه</NavLink>
 
-            {/* Mobile dashboard links if provider */}
-            {isProvider && (
+            {isProvider ? (
               <>
-                <Link href="/dashboard" className="btn">
+                {/* منوی ارائه‌دهنده در موبایل */}
+                <Link
+                  href="/dashboard"
+                  className="btn"
+                  onClick={() => setOpen(false)}
+                >
                   مدیریت نوبت‌ها
                 </Link>
-                <Link href="/dashboard/schedules" className="btn">
+                <Link
+                  href="/dashboard/schedules"
+                  className="btn"
+                  onClick={() => setOpen(false)}
+                >
                   زمان‌بندی نوبت‌ها
                 </Link>
+                <NavLink href="/wallet">کیف پول</NavLink>
+                <div className="h-px bg-[var(--color-border)] my-2" />
+              </>
+            ) : (
+              <>
+                {/* منوی کلاینت در موبایل */}
+                <NavLink href="/providers">ارائه‌دهندگان</NavLink>
+                <NavLink href="/appointments">نوبت‌ها</NavLink>
+                <NavLink href="/wallet">کیف پول</NavLink>
+
+                {/* CityFilter فقط برای کلاینت */}
+                <div className="ms-1">
+                  <ProvinceCityFilter compact />
+                </div>
+
                 <div className="h-px bg-[var(--color-border)] my-2" />
               </>
             )}
 
-            <NavLink href="/providers">ارائه‌دهندگان</NavLink>
-            <NavLink href="/appointments">نوبت‌ها</NavLink>
-            <NavLink href="/wallet">کیف پول</NavLink>
-
-            <div className="h-px bg-[var(--color-border)] my-2" />
-
             {user ? (
               <>
                 <span className="badge">{user?.name ?? "کاربر"}</span>
-                <button className="btn" onClick={logout}>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    await logout();
+                    setOpen(false);
+                  }}
+                >
                   خروج
                 </button>
               </>
             ) : (
               <>
-                <Link className="btn" href="/auth/login">
+                <Link
+                  className="btn"
+                  href="/auth/login"
+                  onClick={() => setOpen(false)}
+                >
                   ورود
                 </Link>
-                <Link className="btn btn-primary" href="/auth/register">
+                <Link
+                  className="btn btn-primary"
+                  href="/auth/register"
+                  onClick={() => setOpen(false)}
+                >
                   ثبت‌نام
                 </Link>
               </>

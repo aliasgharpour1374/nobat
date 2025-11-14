@@ -1,6 +1,7 @@
+//src/app/providers/[id]/page.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   useQuery,
@@ -14,6 +15,10 @@ import toast from "react-hot-toast";
 import Link from "next/link";
 import { ReviewList, ReviewForm } from "@/components/Reviews";
 import { makeICS, downloadICS, googleCalendarLink } from "@/lib/calendar";
+import ProviderProfileCard from "@/components/ProviderProfileCard"; // ✅ اضافه شد
+import { useAuth } from "@/components/AuthProvider";
+import Breadcrumbs from "@/components/Breadcrumbs";
+import BookingStepper from "@/components/BookingStepper";
 
 /* -------------------- Types -------------------- */
 type Schedule = {
@@ -31,22 +36,6 @@ type SchedulesResp = {
 };
 
 /* -------------------- UI helpers -------------------- */
-function Badge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="card px-3 py-1 rounded-full text-xs dark:bg-gray-800">
-      {children}
-    </span>
-  );
-}
-
-function Chip({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="px-3 py-1 rounded-xl text-sm bg-primary text-white dark:bg-white dark:text-gray-900">
-      {children}
-    </span>
-  );
-}
-
 function Section({
   title,
   children,
@@ -82,17 +71,27 @@ function SlotSkeleton() {
 /* -------------------- Page -------------------- */
 export default function ProviderDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const qc = useQueryClient();
 
   const [page, setPage] = useState(1);
   const pageSize = 12;
+  const { user } = useAuth();
 
   // Provider detail
-  const { data: provider, isLoading: loadingProvider } = useQuery({
+  const {
+    data: provider,
+    isLoading: loadingProvider,
+    isError: providerError,
+  } = useQuery({
     queryKey: ["provider", id],
     queryFn: async () => (await api.get(`/providers/${id}`)).data,
+    enabled: !!id,
   });
+
+  const isOwner = useMemo(() => {
+    if (!user || !provider) return false;
+    return user.role === "ADMIN" || user.id === provider.user?.id;
+  }, [user, provider]);
 
   // Schedules (ONLY FREE)
   const {
@@ -127,13 +126,14 @@ export default function ProviderDetailPage() {
       (await api.post("/appointments/book", { scheduleId })).data,
     onSuccess: () => {
       toast.success("نوبت رزرو شد! برای پرداخت به کیف پول برو.");
-      // تازه‌سازی همه صفحات لیست free این provider
+      // تازه‌سازی لیست زمان‌های آزاد این provider
       qc.invalidateQueries({
         queryKey: ["schedules", String(id), "free"],
         exact: false,
       });
       // اگر صفحه‌ی دیگری لیست نوبت‌ها را نمایش می‌دهد، می‌توانیم آن‌ها را هم invalidate کنیم
-      qc.invalidateQueries({ queryKey: ["appointments", "my"], exact: false });
+      qc.invalidateQueries({ queryKey: ["appointments:client"] });
+      qc.invalidateQueries({ queryKey: ["wallet"] });
     },
     onError: (e: any) => {
       const msg = e?.response?.data?.error || e?.message || "خطا در رزرو";
@@ -151,46 +151,59 @@ export default function ProviderDetailPage() {
     },
   });
 
-  qc.invalidateQueries({ queryKey: ["schedules", id] });
-  qc.invalidateQueries({ queryKey: ["appointments:client"] });
-  qc.invalidateQueries({ queryKey: ["wallet"] });
+  // ❌ این سه خط قبلاً وسط رندر بود و باعث لوپ درخواست‌ها می‌شد؛ حذف شدند:
+  // qc.invalidateQueries({ queryKey: ["schedules", id] });
+  // qc.invalidateQueries({ queryKey: ["appointments:client"] });
+  // qc.invalidateQueries({ queryKey: ["wallet"] });
 
   const isLoading = loadingProvider || loadingSched;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
-      {/* Header */}
+      <Breadcrumbs
+        items={[
+          { href: "/", label: "خانه" },
+          { href: "/providers", label: "ارائه‌دهندگان" },
+          { label: provider?.user?.name ?? `/${id}` },
+        ]}
+      />
+      {/* Header: Provider Profile */}
       {isLoading ? (
         <HeaderSkeleton />
+      ) : providerError || !provider ? (
+        <div className="card p-6 text-center">ارائه‌دهنده پیدا نشد.</div>
       ) : (
-        <section className="card p-6 rounded-2xl dark:bg-gray-900 border dark:border-gray-800 shadow-sm">
-          <div className="flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
-            <div>
-              <h1 className="text-2xl font-extrabold">
-                {provider?.user?.name ?? "بدون‌نام"}
-              </h1>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-                <Badge>{provider?.specialty?.name ?? "—"}</Badge>
-                <Badge>شناسه: #{provider?.id}</Badge>
-              </div>
-              {provider?.bio && (
-                <p className="mt-3 text-gray-700 dark:text-gray-200 leading-7">
-                  {provider.bio}
-                </p>
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              <Chip>{provider?.price ?? 0} تومان</Chip>
-              <Link
-                href="/providers"
-                className="px-4 py-2 rounded-xl border dark:border-gray-800 text-sm hover:bg-gray-50 dark:hover:bg-gray-800"
-              >
-                بازگشت
-              </Link>
-            </div>
+        <>
+          {/* کارت پروفایل + دکمه ویرایش (اگر مالک) */}
+          <ProviderProfileCard provider={provider} canEdit={isOwner} />
+
+          {/* دکمه بازگشت در بالای صفحه */}
+          <div className="flex justify-end">
+            <Link
+              href="/providers"
+              className="px-4 py-2 rounded-xl border dark:border-gray-800 text-sm hover:bg-gray-50 dark:hover:bg-gray-800"
+            >
+              بازگشت
+            </Link>
           </div>
-        </section>
+        </>
       )}
+
+      <Section title="رزرو آنلاین">
+        {provider ? (
+          <BookingStepper
+            providerId={provider.id}
+            providerName={provider.user?.name}
+            price={provider.price}
+            onBooked={() => {
+              // اگر خواستی کار اضافی انجام دهی
+              toast.success("رزرو ثبت شد. لطفاً پرداخت را انجام دهید.");
+            }}
+          />
+        ) : (
+          <div className="muted">در حال بارگذاری ارائه‌دهنده…</div>
+        )}
+      </Section>
 
       {/* Schedules */}
       <Section title="زمان‌های آزاد">
